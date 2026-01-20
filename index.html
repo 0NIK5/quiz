@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Опитувальник цінностей</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <style>
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -13,23 +14,33 @@
             margin: 0 auto;
             padding: 20px;
         }
+        
+        /* Стили для области печати */
+        #printableArea {
+            background-color: white;
+            padding: 40px; /* Больше отступов внутри PDF */
+        }
+
         h1 {
             text-align: center;
             color: #2c3e50;
+            margin-top: 0;
         }
+        
         .header-section {
             background: white;
-            padding: 20px;
-            border-radius: 8px;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            padding: 10px 0;
             margin-bottom: 20px;
+            border-bottom: 2px solid #eee;
         }
+        
         label.name-label {
             font-weight: bold;
             font-size: 1.1em;
             display: block;
             margin-bottom: 8px;
         }
+        
         input[type="text"] {
             width: 100%;
             padding: 10px;
@@ -38,52 +49,64 @@
             border-radius: 4px;
             box-sizing: border-box;
         }
+        
         table {
             width: 100%;
             border-collapse: collapse;
             background: white;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
-            border-radius: 8px;
-            overflow: hidden;
+            /* Убрали overflow: hidden и shadow, так как они ломают разрыв страниц */
+            margin-bottom: 20px;
+            border: 1px solid #ccc;
         }
+        
         th {
             background-color: #34495e;
             color: white;
             padding: 12px 5px;
             font-size: 0.9em;
             text-align: center;
+            border: 1px solid #34495e;
         }
+        
         td {
             padding: 10px;
-            border-bottom: 1px solid #eee;
+            border: 1px solid #ccc; /* Явные границы для PDF выглядят лучше */
         }
+        
+        /* Чересстрочная заливка для удобства чтения */
         tr:nth-child(even) {
             background-color: #f9f9f9;
         }
-        tr:hover {
-            background-color: #f1f1f1;
+        
+        /* Важно: предотвращаем разрыв строки таблицы посередине текста */
+        tr {
+            page-break-inside: avoid;
         }
+        
         .q-text {
             width: 50%;
             text-align: left;
         }
+        
         .option-cell {
             text-align: center;
             width: 12%;
             cursor: pointer;
         }
-        /* Стилізація радіо-кнопок, щоб виглядали як чекбокси */
+        
         input[type="radio"] {
             transform: scale(1.5);
             cursor: pointer;
         }
+        
         .footer-section {
             text-align: center;
             margin-top: 30px;
             margin-bottom: 50px;
         }
+        
         button {
-            background-color: #27ae60;
+            background-color: #e74c3c;
             color: white;
             border: none;
             padding: 15px 30px;
@@ -91,48 +114,47 @@
             border-radius: 5px;
             cursor: pointer;
             transition: background 0.3s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
         }
+        
         button:hover {
-            background-color: #219150;
-        }
-        @media (max-width: 600px) {
-            th { font-size: 0.7em; }
-            .q-text { font-size: 0.9em; }
+            background-color: #c0392b;
         }
     </style>
 </head>
 <body>
 
-    <h1>Опитувальник цінностей</h1>
+    <div id="printableArea">
+        <h1>Опитувальник цінностей</h1>
 
-    <div class="header-section">
-        <label class="name-label" for="userName">Введіть Ваше ім'я:</label>
-        <input type="text" id="userName" placeholder="Прізвище та Ім'я">
+        <div class="header-section">
+            <label class="name-label" for="userName">Введіть Ваше ім'я:</label>
+            <input type="text" id="userName" placeholder="Прізвище та Ім'я">
+        </div>
+
+        <form id="surveyForm">
+            <table>
+                <thead>
+                    <tr>
+                        <th>№</th>
+                        <th>Запитання</th>
+                        <th>Повністю згоден</th>
+                        <th>Частково згоден</th>
+                        <th>Частково не згоден</th>
+                        <th>Повністю не згоден</th>
+                    </tr>
+                </thead>
+                <tbody id="questionsBody">
+                </tbody>
+            </table>
+        </form>
     </div>
 
-    <form id="surveyForm">
-        <table>
-            <thead>
-                <tr>
-                    <th>№</th>
-                    <th>Запитання</th>
-                    <th>Повністю згоден</th>
-                    <th>Частково згоден</th>
-                    <th>Частково не згоден</th>
-                    <th>Повністю не згоден</th>
-                </tr>
-            </thead>
-            <tbody id="questionsBody">
-                </tbody>
-        </table>
-
-        <div class="footer-section">
-            <button type="button" onclick="saveToFile()">Зберегти заповнений файл</button>
-        </div>
-    </form>
+    <div class="footer-section">
+        <button type="button" onclick="saveToPDF()">Зберегти результати у PDF</button>
+    </div>
 
     <script>
-        // Масив питань з тексту
         const questions = [
             "Я готовий чесно відповісти на всі питання",
             "Коли я злюсь чи хвилююсь, я відчуваю це усім тілом",
@@ -231,7 +253,6 @@
             const num = index + 1;
             const row = document.createElement('tr');
             
-            // Назви значень для радіо кнопок
             const values = ["Повністю згоден", "Частково згоден", "Частково не згоден", "Повністю не згоден"];
             
             let cells = `<td>${num}</td><td class="q-text">${q}</td>`;
@@ -247,7 +268,6 @@
             tableBody.appendChild(row);
         });
 
-        // Функція для вибору радіо кнопки при кліку на клітинку
         function selectRadio(groupName, value) {
             const radios = document.getElementsByName(groupName);
             for (let radio of radios) {
@@ -258,51 +278,64 @@
             }
         }
 
-        // Функція збереження у файл
-        function saveToFile() {
+        // --- ИСПРАВЛЕННАЯ ФУНКЦИЯ ГЕНЕРАЦИИ PDF ---
+        function saveToPDF() {
             const name = document.getElementById('userName').value.trim();
             if (!name) {
                 alert("Будь ласка, введіть своє ім'я перед збереженням.");
                 return;
             }
 
-            let content = `Результати опитувальника цінностей\n`;
-            content += `Ім'я респондента: ${name}\n`;
-            content += `Дата: ${new Date().toLocaleString('uk-UA')}\n`;
-            content += `--------------------------------------------------\n\n`;
-
             let allAnswered = true;
-
-            questions.forEach((q, index) => {
-                const num = index + 1;
-                const radios = document.getElementsByName(`q${num}`);
-                let answer = "Не відповіли";
+            for (let i = 1; i <= questions.length; i++) {
+                const radios = document.getElementsByName(`q${i}`);
                 let answered = false;
-
                 for (let radio of radios) {
                     if (radio.checked) {
-                        answer = radio.value;
                         answered = true;
                         break;
                     }
                 }
-
-                if (!answered) allAnswered = false;
-                content += `${num}. ${q}\n   Відповідь: ${answer}\n\n`;
-            });
+                if (!answered) {
+                    allAnswered = false;
+                    break;
+                }
+            }
 
             if (!allAnswered) {
-                if(!confirm("Ви відповіли не на всі запитання. Все одно зберегти файл?")) {
+                if(!confirm("Ви відповіли не на всі запитання. Все одно згенерувати PDF?")) {
                     return;
                 }
             }
 
-            // Створення файлу для завантаження
-            const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-            const link = document.createElement("a");
-            link.href = URL.createObjectURL(blob);
-            link.download = `Опитувальник_${name.replace(/ /g, "_")}.txt`;
-            link.click();
+            const element = document.getElementById('printableArea');
+            
+            // Налаштування PDF
+            const opt = {
+                margin:       [10, 10, 10, 10], 
+                filename:     `Опитувальник_${name.replace(/ /g, "_")}.pdf`,
+                image:        { type: 'jpeg', quality: 0.98 },
+                // ВАЖНО: scrollY: 0 исправляет проблему с пустыми страницами сверху
+                html2canvas:  { scale: 1.5, useCORS: true, scrollY: 0 }, 
+                jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                // Помогает корректно разрывать страницы
+                pagebreak:    { mode: 'css', avoid: 'tr' }
+            };
+
+            const btn = document.querySelector('button');
+            const originalText = btn.innerText;
+            btn.innerText = "Генерую PDF...";
+            btn.disabled = true;
+
+            html2pdf().set(opt).from(element).save().then(() => {
+                btn.innerText = originalText;
+                btn.disabled = false;
+            }).catch(err => {
+                console.error(err);
+                alert("Помилка при створенні PDF. Спробуйте ще раз.");
+                btn.innerText = originalText;
+                btn.disabled = false;
+            });
         }
     </script>
 </body>
